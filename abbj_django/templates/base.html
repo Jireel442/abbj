@@ -1,0 +1,248 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="true">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#007bff">
+<title>{% block title %}KulturLink — Prototype{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="{% static 'style.css' %}">
+</head>
+<body>
+<header>
+  <div class="logo">
+    <i class="fas fa-theater-masks" style="margin-right: 0.5rem;"></i>ABBJ
+  </div>
+  <div class="nav-container">
+    <nav id="mainNav">
+      <a href="{% url 'index' %}" class="{% if request.resolver_match.url_name == 'index' %}active{% endif %}">Accueil</a>
+      <a href="{% url 'activities' %}" class="{% if request.resolver_match.url_name == 'activities' %}active{% endif %}">Activités</a>
+      <a href="{% url 'gallery' %}" class="{% if request.resolver_match.url_name == 'gallery' %}active{% endif %}">Galerie</a>
+      <a href="{% url 'agenda' %}" class="{% if request.resolver_match.url_name == 'agenda' %}active{% endif %}">Agenda</a>
+      {% if user.is_authenticated %}
+      <a href="{% url 'members' %}" class="{% if request.resolver_match.url_name == 'members' %}active{% endif %}">Espace Membres</a>
+      <a href="{% url 'messages' %}" class="{% if request.resolver_match.url_name == 'messages' %}active{% endif %}">Messages</a>
+      {% if user.role == 'bureau' %}
+      <a href="{% url 'leader_dashboard' %}" class="{% if request.resolver_match.url_name == 'leader_dashboard' %}active{% endif %}">Administration</a>
+      {% endif %}
+      {% else %}
+      <a href="{% url 'login' %}">Espace Membres</a>
+      {% endif %}
+    </nav>
+    <button class="menu-toggle" id="menuToggle" onclick="toggleMenu()">
+      <i class="fas fa-bars"></i>
+    </button>
+  </div>
+  <div class="header-actions">
+    <input type="text" class="search-box" placeholder="Rechercher..." onkeyup="handleSearch(this.value)">
+    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()">
+      <i class="fas fa-sun"></i> Jour
+    </button>
+    {% if user.is_authenticated %}
+    <div class="notification-badge" onclick="toggleNotifications()" style="position: relative;">
+      <i class="fas fa-bell"></i>
+      <div class="notification-dot" id="notificationDot"></div>
+      <div class="notifications-dropdown" id="notificationsDropdown" style="display: none;"></div>
+    </div>
+    <form method="post" action="/logout/" style="display:inline;">
+      {% csrf_token %}
+      <button type="submit" style="background:none; border:none; cursor:pointer; color:inherit; font:inherit; padding:0;">Déconnexion</button>
+    </form>
+    {% else %}
+    <a href="{% url 'login' %}">Se connecter</a>
+    <a href="{% url 'register' %}">Rejoindre</a>
+    {% endif %}
+  </div>
+</header>
+
+<main>
+{% block content %}{% endblock %}
+</main>
+
+<div class="toast" id="toast"></div>
+
+<footer>
+  <div class="footer-content">
+    <div class="footer-section">
+      <strong style="color: var(--gold);"><i class="fas fa-envelope"></i> Contact</strong><br>
+      info@ABBJ.com · +242 06 123 456
+    </div>
+    <div class="footer-section">
+      <strong style="color: var(--gold);"><i class="fas fa-map-marker-alt"></i> Siège</strong><br>
+      Centre culturel du Plateau, Brazzaville
+    </div>
+    <div class="footer-section">
+      <strong style="color: var(--gold);"><i class="fas fa-globe"></i> Suivez-nous</strong><br>
+      <span><i class="fab fa-facebook-f"></i></span> · 
+      <span><i class="fab fa-instagram"></i></span> · 
+      <span><i class="fab fa-tiktok"></i></span>
+    </div>
+  </div>
+  <hr style="border: none; border-top: 1px solid rgba(0, 102, 204, 0.2); margin: 1rem 0;">
+  Prototype <span>ABBJ</span>  Conçu par SALEM <span style="color: #ff4444;"><i class="fas fa-heart"></i></span>  © 2025 all right reserved by Salem
+</footer>
+
+<script>
+function openModal() {
+  document.getElementById('modal').classList.add('open');
+}
+function openRegister() {
+  document.getElementById('register-modal').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  document.getElementById('register-modal').classList.remove('open');
+}
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+function handleSearch(query) {
+  if (query.length > 0) {
+    showToast('Recherche: ' + query);
+  }
+}
+
+// Notifications system
+function toggleNotifications() {
+  const dropdown = document.getElementById('notificationsDropdown');
+  if (dropdown.style.display === 'none') {
+    loadNotifications();
+    dropdown.style.display = 'block';
+  } else {
+    dropdown.style.display = 'none';
+  }
+}
+
+function loadNotifications() {
+  const dropdown = document.getElementById('notificationsDropdown');
+  
+  fetch('{% url "get_unread_notifications" %}')
+    .then(response => response.json())
+    .then(data => {
+      if (data.notifications.length === 0) {
+        dropdown.innerHTML = `
+          <div style="padding: 2rem; text-align: center; color: var(--secondary-color);">
+            <i class="fas fa-inbox" style="font-size: 2rem; opacity: 0.5; display: block; margin-bottom: 0.5rem;"></i>
+            Aucune notification
+          </div>
+        `;
+        updateNotificationBadge(0);
+        return;
+      }
+
+      dropdown.innerHTML = `
+        <div style="max-height: 400px; overflow-y: auto;">
+          ${data.notifications.map(notif => `
+            <div class="notification-item" style="${notif.is_message ? 'background: var(--card-bg); border-left: 3px solid var(--primary-color);' : ''}">
+              <div class="notification-header">
+                <span class="notification-type">${notif.is_message ? '<i class="fas fa-envelope" style="color: var(--primary-color);"></i>' : '<i class="fas fa-bell"></i>'}</span>
+                <span class="notification-title">${notif.title}</span>
+              </div>
+              <div class="notification-content">${notif.content}</div>
+              <div class="notification-time"><i class="fas fa-clock"></i> ${notif.created_at}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      updateNotificationBadge(data.unread_count);
+    })
+    .catch(error => console.error('Error loading notifications:', error));
+}
+
+function updateNotificationBadge(count) {
+  const dot = document.getElementById('notificationDot');
+  if (count > 0) {
+    dot.style.display = 'flex';
+    dot.textContent = count > 9 ? '9+' : count;
+  } else {
+    dot.style.display = 'none';
+  }
+}
+
+// Charger les notifications au chargement de la page
+document.addEventListener('DOMContentLoaded', function() {
+  const logoutForm = document.querySelector('form[action="/logout/"]');
+  if (logoutForm) {
+    // Charger les notifications au chargement
+    loadNotifications();
+    // Actualiser toutes les 10 secondes
+    setInterval(loadNotifications, 10000);
+  }
+
+  // Theme toggle initialization
+  const savedTheme = localStorage.getItem('theme');
+  if (savedTheme === 'night') {
+    document.body.classList.add('night-mode');
+    updateThemeButton();
+  }
+});
+
+function toggleTheme() {
+  document.body.classList.toggle('night-mode');
+  const isNight = document.body.classList.contains('night-mode');
+  localStorage.setItem('theme', isNight ? 'night' : 'day');
+  updateThemeButton();
+}
+
+function updateThemeButton() {
+  const button = document.getElementById('themeToggle');
+  const isNight = document.body.classList.contains('night-mode');
+  button.innerHTML = isNight ? '<i class="fas fa-moon"></i> Nuit' : '<i class="fas fa-sun"></i> Jour';
+}
+
+function updateThemeButton() {
+  const button = document.getElementById('themeToggle');
+  const isNight = document.body.classList.contains('night-mode');
+  button.innerHTML = isNight ? '<i class="fas fa-moon"></i> Nuit' : '<i class="fas fa-sun"></i> Jour';
+}
+
+function toggleMenu() {
+  const nav = document.getElementById('mainNav');
+  const toggle = document.getElementById('menuToggle');
+  nav.classList.toggle('active');
+  toggle.classList.toggle('active');
+}
+
+// Close mobile menu when clicking on a nav link
+document.addEventListener('DOMContentLoaded', function() {
+  const navLinks = document.querySelectorAll('#mainNav a');
+  navLinks.forEach(link => {
+    link.addEventListener('click', function() {
+      const nav = document.getElementById('mainNav');
+      const toggle = document.getElementById('menuToggle');
+      nav.classList.remove('active');
+      toggle.classList.remove('active');
+    });
+  });
+});
+
+// Close dropdown when clicking outside
+document.addEventListener('click', function(event) {
+  const notifBadge = event.target.closest('.notification-badge');
+  const dropdown = document.getElementById('notificationsDropdown');
+  const menuToggle = event.target.closest('#menuToggle');
+  const mainNav = event.target.closest('#mainNav');
+  
+  if (!notifBadge && dropdown && dropdown.style.display !== 'none') {
+    dropdown.style.display = 'none';
+  }
+
+  // Close mobile menu when clicking outside
+  if (!menuToggle && !mainNav) {
+    const nav = document.getElementById('mainNav');
+    const toggle = document.getElementById('menuToggle');
+    nav.classList.remove('active');
+    toggle.classList.remove('active');
+  }
+});
+</script>
+</body>
+</html>

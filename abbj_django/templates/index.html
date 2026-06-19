@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}ABBJ — Accueil{% endblock %}
+
+{% block content %}
+<div class="hero">
+  <div class="hero-tag"><i class="fas fa-star"></i> La parole de Dieu préchée autrement</div>
+  <h1>Les Arts<br><em>en Mouvement</em></h1>
+  <p>Une communauté vivante d'artistes, de créateurs et de passionnés. Découvrez nos créations, participez à nos événements et rejoignez l'aventure culturelle et spirituelle.</p>
+  <div class="hero-btns">
+    <a href="{% url 'activities' %}" class="btn-primary"><i class="fas fa-film"></i> Voir nos activités</a>
+    <a href="{% url 'register' %}" class="btn-outline"><i class="fas fa-users"></i> Rejoindre maintenant</a>
+  </div>
+</div>
+
+<div class="stats-bar">
+  <div class="stat"><span class="stat-num" id="memberCount">{{ stats.members }}</span><span class="stat-label">Membres actifs</span></div>
+  <div class="stat"><span class="stat-num" id="videoCount">{{ stats.events }}</span><span class="stat-label">Vidéos</span></div>
+  <div class="stat"><span class="stat-num" id="galleryCount">0</span><span class="stat-label">Photos</span></div>
+  <div class="stat"><span class="stat-num">{{ stats.years }}</span><span class="stat-label">Années d'existence</span></div>
+</div>
+
+<div class="section">
+  <div class="section-header">
+    <h2 class="section-title">Prochains Événements</h2>
+    <a href="{% url 'agenda' %}" class="section-link">Tous les événements ></a>
+  </div>
+  <div class="events-grid">
+    {% for event in events %}
+    <div class="event-card">
+      <div class="event-img">{{ event.date|date:"d M" }}<div class="event-badge">À venir</div></div>
+      <div class="event-body">
+        <div class="event-date">{{ event.date|date:"D. d M Y" }}</div>
+        <div class="event-name">{{ event.title }}</div>
+        <div class="event-loc"><i class="fas fa-map-marker-alt"></i> {{ event.location }}</div>
+      </div>
+    </div>
+    {% empty %}
+    <div style="text-align: center; color: var(--secondary-color); grid-column: 1/-1; padding: 2rem;">
+      <p><i class="fas fa-calendar" style="font-size: 2rem; opacity: 0.5; display: block; margin-bottom: 0.5rem;"></i></p>
+      <p>Aucun événement programmé pour le moment</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Charger les statistiques dynamiquement
+  fetch('{% url "get_stats" %}')
+    .then(response => response.json())
+    .then(data => {
+      document.getElementById('memberCount').textContent = data.members;
+      document.getElementById('videoCount').textContent = data.videos;
+      document.getElementById('galleryCount').textContent = data.gallery;
+    })
+    .catch(error => console.error('Erreur lors du chargement des stats:', error));
+});
+</script>
+{% endblock %}

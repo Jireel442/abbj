@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+
+{% block title %}KulturLink — Espace Membres{% endblock %}
+
+{% block content %}
+<div class="members-layout">
+  <aside class="sidebar">
+    <div class="user-card">
+      <div class="avatar">{{ user.first_name|default:user.username|slice:":2"|upper }}</div>
+      <div>
+        <div class="user-name">{{ user.get_full_name|default:user.username }}</div>
+        <div class="user-role">{{ user.get_role_display }}</div>
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Communication</div>
+      <div class="sidebar-item active" onclick="window.location.href='{% url 'members' %}'">
+        <span class="sidebar-icon"><i class="fas fa-bullhorn"></i></span>
+        <span>Annonces</span>
+        <span class="badge-count">{{ announcements|length }}</span>
+      </div>
+      <div class="sidebar-item" onclick="window.location.href='{% url 'messages' %}'">
+        <span class="sidebar-icon"><i class="fas fa-comments"></i></span>
+        <span>Messages</span>
+        <span class="badge-count" id="messageCount">{{ unread_messages }}</span>
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Gestion</div>
+      <div class="sidebar-item">
+        <span class="sidebar-icon"><i class="fas fa-users"></i></span>
+        <span>Membres</span>
+        <span class="counter">0</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="sidebar-icon"><i class="fas fa-money-bill-wave"></i></span>
+        <span>Cotisations</span>
+        <span class="counter">0</span>
+      </div>
+      <div class="sidebar-item">
+        <span class="sidebar-icon"><i class="fas fa-calendar-alt"></i></span>
+        <span>Agenda</span>
+        <span class="counter">0</span>
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Contenu</div>
+      <a class="sidebar-item" href="{% url 'gallery' %}">
+        <span class="sidebar-icon"><i class="fas fa-images"></i></span>
+        <span>Galerie</span>
+        <span class="counter">12</span>
+      </a>
+      <a class="sidebar-item" href="{% url 'activities' %}">
+        <span class="sidebar-icon"><i class="fas fa-play"></i></span>
+        <span>Vidéos</span>
+        <span class="counter">5</span>
+      </a>
+    </div>
+  </aside>
+
+  <section class="main-content">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Espace membres</h1>
+        <p class="page-subtitle">Restez informé des annonces et des priorités internes.</p>
+      </div>
+      <div class="page-action">
+        <span class="status-pill">{{ user.get_role_display }}</span>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-card-title">Annonces du Bureau</div>
+      <p class="section-card-sub">Communication interne réservée aux membres</p>
+      {% if announcements %}
+        <div class="announce-list">
+          {% for announcement in announcements %}
+          <article class="announce-card">
+            <div class="announce-head">
+              <div class="announce-avatar">{{ announcement.author.first_name|default:announcement.author.username|slice:":2"|upper }}</div>
+              <div class="announce-meta">
+                <div class="announce-author">{{ announcement.author.get_full_name|default:announcement.author.username }}</div>
+                <div class="announce-time">{{ announcement.created_at|timesince }} ago</div>
+              </div>
+              {% if announcement.urgent %}<span class="announce-type type-urgent">Urgent</span>{% endif %}
+            </div>
+            <p class="announce-text">{{ announcement.content }}</p>
+          </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <p>Aucune annonce pour le moment. Revenez plus tard pour les dernières informations du bureau.</p>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<script>
+// Update counters dynamically
+document.addEventListener('DOMContentLoaded', function() {
+  // Load notification count
+  fetch('{% url "notifications" %}')
+    .then(response => response.json())
+    .then(data => {
+      const messageCount = document.getElementById('messageCount');
+      if (messageCount && data.unread_count > 0) {
+        messageCount.textContent = data.unread_count;
+      }
+    })
+    .catch(error => console.error('Error:', error));
+
+  // Update counters - you can fetch this from an API
+  const counters = document.querySelectorAll('.counter');
+  counters.forEach((counter, index) => {
+    const values = [150, 45, 12];  // Members, Subscriptions, Events
+    counter.textContent = values[index] || '0';
+  });
+});
+</script>
+{% endblock %}

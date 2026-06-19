@@ -1,0 +1,1124 @@
+{% extends 'base.html' %}
+
+{% block title %}KulturLink — Messages{% endblock %}
+
+{% block content %}
+<div class="messages-layout">
+  <!-- Sidebar des utilisateurs connectés -->
+  <aside class="messages-sidebar">
+    <div class="user-card">
+      <div class="avatar">{{ user.first_name|default:user.username|slice:":2"|upper }}</div>
+      <div>
+        <div class="user-name">{{ user.get_full_name|default:user.username }}</div>
+        <div class="user-role">{{ user.get_role_display }}</div>
+      </div>
+    </div>
+
+    <div class="conversations-section">
+      <h3>Utilisateurs en ligne</h3>
+      <div class="messages-list" id="usersList">
+        <!-- Les utilisateurs connectés seront chargés dynamiquement -->
+        <div class="no-users-online">
+          <i class="fas fa-user-slash"></i> Aucun utilisateur en ligne
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Zone de conversation principale -->
+  <section class="messages-container">
+    <div class="messages-header" id="conversationHeader" style="display: none;">
+      <div class="conversation-info">
+        <div class="conversation-avatar" id="conversationAvatar">
+          <span class="online-indicator"></span>
+        </div>
+        <div class="conversation-details">
+          <h2 id="conversationName"></h2>
+          <span id="conversationRole" class="user-role"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="messages-content" id="messagesContent">
+      <div class="welcome-message">
+        <i class="fas fa-comments"></i>
+        <h3>Aucune conversation sélectionnée</h3>
+        <p>Sélectionnez un utilisateur connecté pour commencer à échanger des messages</p>
+      </div>
+    </div>
+
+    <div class="message-composer" id="messageComposer" style="display: none;">
+      <form id="sendMessageForm">
+        {% csrf_token %}
+        <input type="hidden" id="recipientId" name="recipient_id">
+        <div class="message-input-container">
+          <textarea
+            id="messageContent"
+            name="content"
+            placeholder="Tapez votre message..."
+            rows="1"
+            maxlength="1000"
+          ></textarea>
+          <button type="submit" class="send-button" id="sendButton">
+            <i class="fas fa-paper-plane"></i>
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+
+<script>
+let currentConversationUser = null;
+let usersList = [];
+let messageRefreshInterval = null;
+
+// Charger la liste des utilisateurs au démarrage
+document.addEventListener('DOMContentLoaded', function() {
+  loadUsersList();
+  // Recharger la liste des utilisateurs toutes les 10 secondes
+  setInterval(loadUsersList, 10000);
+});
+
+// Charger la liste des utilisateurs connectés
+function loadUsersList() {
+  fetch('{% url "get_users_for_messaging" %}')
+    .then(response => response.json())
+    .then(data => {
+      usersList = data.users;
+      renderUsersList();
+    })
+    .catch(error => {
+      console.error('Erreur lors du chargement des utilisateurs:', error);
+    });
+}
+
+// Afficher la liste des utilisateurs connectés
+function renderUsersList() {
+  const usersListElement = document.getElementById('usersList');
+  
+  if (usersList.length === 0) {
+    usersListElement.innerHTML = '<div class="no-users-online"><i class="fas fa-user-slash"></i> Aucun utilisateur en ligne</div>';
+    return;
+  }
+
+  usersListElement.innerHTML = '';
+  usersList.forEach(user => {
+    const userElement = document.createElement('div');
+    userElement.className = 'message-user-item';
+    if (currentConversationUser && currentConversationUser.id === user.id) {
+      userElement.classList.add('active');
+    }
+    userElement.onclick = () => selectUser(user);
+
+    userElement.innerHTML = `
+      <div class="user-avatar">${user.name.charAt(0).toUpperCase()}</div>
+      <div class="user-info">
+        <div class="user-name">${user.name}</div>
+        <div class="user-status">
+          <span class="online-dot"></span> En ligne
+        </div>
+      </div>
+    `;
+
+    usersListElement.appendChild(userElement);
+  });
+}
+
+// Sélectionner un utilisateur pour la conversation
+function selectUser(user) {
+  currentConversationUser = user;
+
+  // Mettre à jour l'interface
+  document.getElementById('conversationName').textContent = user.name;
+  document.getElementById('conversationRole').textContent = user.role;
+  document.getElementById('conversationAvatar').innerHTML = `
+    ${user.name.charAt(0).toUpperCase()}
+    <span class="online-indicator"></span>
+  `;
+  document.getElementById('recipientId').value = user.id;
+
+  // Afficher la conversation
+  document.getElementById('conversationHeader').style.display = 'flex';
+  document.getElementById('messageComposer').style.display = 'block';
+
+  // Charger la conversation
+  loadConversation(user.id);
+
+  // Mettre à jour l'état actif dans la liste
+  document.querySelectorAll('.message-user-item').forEach(item => {
+    item.classList.remove('active');
+  });
+  event.currentTarget.classList.add('active');
+
+  // Rafraîchir la conversation toutes les 3 secondes
+  clearInterval(messageRefreshInterval);
+  messageRefreshInterval = setInterval(() => {
+    loadConversation(user.id);
+  }, 3000);
+}
+
+// Charger la conversation avec un utilisateur
+function loadConversation(userId) {
+  fetch(`{% url "get_conversation" 0 %}`.replace('0', userId))
+    .then(response => response.json())
+    .then(data => {
+      renderConversation(data.conversation);
+    })
+    .catch(error => {
+      console.error('Erreur lors du chargement de la conversation:', error);
+    });
+}
+
+// Afficher la conversation
+function renderConversation(messages) {
+  const messagesContent = document.getElementById('messagesContent');
+
+  if (messages.length === 0) {
+    messagesContent.innerHTML = `
+      <div class="no-messages">
+        <i class="fas fa-comment-alt"></i>
+        <h3>Aucun message</h3>
+        <p>Commencez la conversation en envoyant le premier message</p>
+      </div>
+    `;
+    return;
+  }
+
+  messagesContent.innerHTML = '';
+  messages.forEach(message => {
+    const messageElement = document.createElement('div');
+    messageElement.className = `message ${message.is_sender ? 'sent' : 'received'}`;
+
+    const timestamp = message.created_at;
+    const readIndicator = message.is_sender 
+      ? `<span class="read-status ${message.is_read ? 'read' : 'sent'}">
+          ${message.is_read ? '<i class="fas fa-check-double"></i>' : '<i class="fas fa-check"></i>'}
+        </span>`
+      : '';
+
+    messageElement.innerHTML = `
+      <div class="message-bubble">
+        <div class="message-content">${escapeHtml(message.content)}</div>
+        <div class="message-time">
+          ${timestamp}
+          ${readIndicator}
+        </div>
+      </div>
+    `;
+
+    messagesContent.appendChild(messageElement);
+  });
+
+  // Scroll vers le bas
+  messagesContent.scrollTop = messagesContent.scrollHeight;
+}
+
+function escapeHtml(unsafe) {
+  return unsafe
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// Envoyer un message
+document.getElementById('sendMessageForm').addEventListener('submit', function(e) {
+  e.preventDefault();
+
+  const content = document.getElementById('messageContent').value.trim();
+  if (!content || !currentConversationUser) return;
+
+  const formData = new FormData(this);
+
+  fetch('{% url "send_message" %}', {
+    method: 'POST',
+    body: formData,
+    headers: {
+      'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+    }
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.success) {
+      document.getElementById('messageContent').value = '';
+      // Recharger la conversation
+      loadConversation(currentConversationUser.id);
+      showToast('Message envoyé !');
+    } else {
+      showToast('Erreur: ' + data.error);
+    }
+  })
+  .catch(error => {
+    console.error('Erreur lors de l\'envoi:', error);
+    showToast('Erreur lors de l\'envoi du message');
+  });
+});
+
+// Auto-resize du textarea
+document.getElementById('messageContent').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 100) + 'px';
+});
+
+// Gestion des touches
+document.getElementById('messageContent').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById('sendMessageForm').dispatchEvent(new Event('submit'));
+  }
+});
+</script>
+
+<style>
+.messages-layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 0;
+  max-width: 1400px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  height: calc(100vh - 200px);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 6px var(--shadow);
+}
+
+.messages-sidebar {
+  background: var(--card-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+.conversations-section h3 {
+  margin: 0 0 1rem 0;
+  font-size: 1rem;
+  color: var(--text-color);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.messages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.no-users-online {
+  text-align: center;
+  color: var(--secondary-color);
+  padding: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.no-users-online i {
+  font-size: 1.5rem;
+  opacity: 0.5;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.message-user-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 1px solid transparent;
+}
+
+.message-user-item:hover {
+  background: var(--bg-color);
+  border-color: var(--border);
+}
+
+.message-user-item.active {
+  background: var(--primary-color);
+  color: white;
+  border-color: var(--primary-color);
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.message-user-item.active .user-avatar {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.user-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-name {
+  font-weight: 500;
+  margin-bottom: 0.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-status {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.online-dot {
+  width: 6px;
+  height: 6px;
+  background: #27ae60;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.messages-container {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-color);
+}
+
+.messages-header {
+  padding: 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--card-bg);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.conversation-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.conversation-avatar {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 1.2rem;
+}
+
+.online-indicator {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  background: #27ae60;
+  border: 2px solid white;
+  border-radius: 50%;
+}
+
+.conversation-details h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: var(--text-color);
+}
+
+.conversation-details .user-role {
+  font-size: 0.9rem;
+  color: var(--secondary-color);
+}
+
+.messages-content {
+  flex: 1;
+  padding: 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.welcome-message {
+  text-align: center;
+  color: var(--secondary-color);
+  margin: auto;
+}
+
+.welcome-message i {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.welcome-message h3 {
+  margin: 0 0 0.5rem 0;
+  color: var(--text-color);
+}
+
+.no-messages {
+  text-align: center;
+  color: var(--secondary-color);
+  margin: auto;
+}
+
+.no-messages i {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.message {
+  max-width: 70%;
+  margin-bottom: 0.5rem;
+  animation: messageSlideIn 0.3s ease-out;
+  display: flex;
+}
+
+.message.sent {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.message.received {
+  align-self: flex-start;
+}
+
+.message-bubble {
+  padding: 0.75rem 1rem;
+  border-radius: 18px;
+  word-wrap: break-word;
+}
+
+.message.sent .message-bubble {
+  background: var(--primary-color);
+  color: white;
+  border-radius: 18px 4px 18px 18px;
+}
+
+.message.received .message-bubble {
+  background: var(--card-bg);
+  color: var(--text-color);
+  border-radius: 4px 18px 18px 18px;
+  border: 1px solid var(--border);
+}
+
+.message-content {
+  word-wrap: break-word;
+  margin-bottom: 0.25rem;
+}
+
+.message-time {
+  font-size: 0.7rem;
+  opacity: 0.7;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+
+.read-status {
+  display: inline-flex;
+  align-items: center;
+}
+
+.read-status.sent i {
+  color: #ddd;
+  font-size: 0.7rem;
+}
+
+.read-status.read i {
+  color: #87ceeb;
+  font-size: 0.7rem;
+}
+
+.message-composer {
+  padding: 1.5rem;
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
+}
+
+.message-input-container {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+#messageContent {
+  flex: 1;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--bg-color);
+  color: var(--text-color);
+  resize: none;
+  font-family: inherit;
+  font-size: 0.9rem;
+  min-height: 40px;
+  max-height: 100px;
+  outline: none;
+  transition: border-color 0.3s;
+}
+
+#messageContent:focus {
+  border-color: var(--primary-color);
+}
+
+.send-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+  flex-shrink: 0;
+}
+
+.send-button:hover {
+  background: #0056b3;
+  transform: scale(1.1);
+}
+
+.send-button:active {
+  transform: scale(0.95);
+}
+
+@keyframes messageSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .messages-layout {
+    grid-template-columns: 1fr;
+    height: calc(100vh - 180px);
+  }
+
+  .messages-sidebar {
+    display: none;
+  }
+
+  .messages-header {
+    padding: 1rem;
+  }
+
+  .messages-content {
+    padding: 1rem;
+  }
+
+  .message-composer {
+    padding: 1rem;
+  }
+
+  .message.sent,
+  .message.received {
+    max-width: 85%;
+  }
+}
+</style>
+{% endblock %}
+// Variables globales
+let currentConversationUser = null;
+let usersList = [];
+
+// Charger la liste des utilisateurs au démarrage
+document.addEventListener('DOMContentLoaded', function() {
+  loadUsersList();
+});
+
+// Charger la liste des utilisateurs
+function loadUsersList() {
+  fetch('{% url "get_users_for_messaging" %}')
+    .then(response => response.json())
+    .then(data => {
+      usersList = data.users;
+      renderUsersList();
+    })
+    .catch(error => {
+      console.error('Erreur lors du chargement des utilisateurs:', error);
+      showToast('Erreur lors du chargement des utilisateurs');
+    });
+}
+
+// Afficher la liste des utilisateurs
+function renderUsersList() {
+  const usersListElement = document.getElementById('usersList');
+  usersListElement.innerHTML = '';
+
+  if (usersList.length === 0) {
+    usersListElement.innerHTML = '<div class="no-users">Aucun utilisateur disponible</div>';
+    return;
+  }
+
+  usersList.forEach(user => {
+    const userElement = document.createElement('div');
+    userElement.className = 'message-user-item';
+    userElement.onclick = () => selectUser(user.id);
+
+    userElement.innerHTML = `
+      <div class="user-avatar">${user.name.charAt(0).toUpperCase()}</div>
+      <div class="user-info">
+        <div class="user-name">${user.name}</div>
+        <div class="user-status">En ligne</div>
+      </div>
+    `;
+
+    usersListElement.appendChild(userElement);
+  });
+}
+
+// Sélectionner un utilisateur pour la conversation
+function selectUser(userId) {
+  const user = usersList.find(u => u.id === userId);
+  if (!user) return;
+
+  currentConversationUser = user;
+
+  // Mettre à jour l'interface
+  document.getElementById('conversationName').textContent = user.name;
+  document.getElementById('conversationRole').textContent = 'Membre';
+  document.getElementById('conversationAvatar').textContent = user.name.charAt(0).toUpperCase();
+  document.getElementById('recipientId').value = user.id;
+
+  // Afficher la conversation
+  document.getElementById('conversationHeader').style.display = 'flex';
+  document.getElementById('messageComposer').style.display = 'block';
+
+  // Charger la conversation
+  loadConversation(userId);
+
+  // Mettre à jour l'état actif dans la liste
+  document.querySelectorAll('.message-user-item').forEach(item => {
+    item.classList.remove('active');
+  });
+  event.currentTarget.classList.add('active');
+}
+
+// Charger la conversation avec un utilisateur
+function loadConversation(userId) {
+  fetch(`{% url "get_conversation" 0 %}`.replace('0', userId))
+    .then(response => response.json())
+    .then(data => {
+      renderConversation(data.conversation);
+    })
+    .catch(error => {
+      console.error('Erreur lors du chargement de la conversation:', error);
+      showToast('Erreur lors du chargement de la conversation');
+    });
+}
+
+// Afficher la conversation
+function renderConversation(messages) {
+  const messagesContent = document.getElementById('messagesContent');
+
+  if (messages.length === 0) {
+    messagesContent.innerHTML = `
+      <div class="no-messages">
+        <i class="fas fa-comment-alt"></i>
+        <h3>Aucun message</h3>
+        <p>Envoyez le premier message pour commencer la conversation</p>
+      </div>
+    `;
+    return;
+  }
+
+  messagesContent.innerHTML = '';
+  messages.forEach(message => {
+    const messageElement = document.createElement('div');
+    messageElement.className = `message ${message.is_sender ? 'sent' : 'received'}`;
+
+    messageElement.innerHTML = `
+      <div class="message-content">${message.content}</div>
+      <div class="message-time">${message.created_at}</div>
+    `;
+
+    messagesContent.appendChild(messageElement);
+  });
+
+  // Scroll vers le bas
+  messagesContent.scrollTop = messagesContent.scrollHeight;
+}
+
+// Envoyer un message
+document.getElementById('sendMessageForm').addEventListener('submit', function(e) {
+  e.preventDefault();
+
+  const content = document.getElementById('messageContent').value.trim();
+  if (!content || !currentConversationUser) return;
+
+  const formData = new FormData(this);
+
+  fetch('{% url "send_message" %}', {
+    method: 'POST',
+    body: formData,
+    headers: {
+      'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+    }
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.success) {
+      document.getElementById('messageContent').value = '';
+      // Recharger la conversation
+      loadConversation(currentConversationUser.id);
+      showToast('Message envoyé !');
+    } else {
+      showToast('Erreur: ' + data.error);
+    }
+  })
+  .catch(error => {
+    console.error('Erreur lors de l\'envoi:', error);
+    showToast('Erreur lors de l\'envoi du message');
+  });
+});
+
+// Auto-resize du textarea
+document.getElementById('messageContent').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 100) + 'px';
+});
+
+// Gestion des touches
+document.getElementById('messageContent').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById('sendMessageForm').dispatchEvent(new Event('submit'));
+  }
+});
+</script>
+
+<style>
+.messages-layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 0;
+  max-width: 1400px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  height: calc(100vh - 200px);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 6px var(--shadow);
+}
+
+.messages-sidebar {
+  background: var(--card-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+.conversations-section h3 {
+  margin: 0 0 1rem 0;
+  font-size: 1rem;
+  color: var(--text-color);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.messages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.message-user-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 1px solid transparent;
+}
+
+.message-user-item:hover {
+  background: var(--bg-color);
+  border-color: var(--border);
+}
+
+.message-user-item.active {
+  background: var(--primary-color);
+  color: white;
+  border-color: var(--primary-color);
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.user-info {
+  flex: 1;
+}
+
+.user-name {
+  font-weight: 500;
+  margin-bottom: 0.25rem;
+}
+
+.user-status {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.messages-container {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-color);
+}
+
+.messages-header {
+  padding: 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--card-bg);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.conversation-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.conversation-avatar {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 1.2rem;
+}
+
+.conversation-details h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: var(--text-color);
+}
+
+.conversation-details span {
+  font-size: 0.9rem;
+  color: var(--secondary-color);
+}
+
+.messages-content {
+  flex: 1;
+  padding: 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.welcome-message {
+  text-align: center;
+  color: var(--secondary-color);
+  margin: auto;
+}
+
+.welcome-message i {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.welcome-message h3 {
+  margin: 0 0 0.5rem 0;
+  color: var(--text-color);
+}
+
+.no-messages {
+  text-align: center;
+  color: var(--secondary-color);
+  margin: auto;
+}
+
+.no-messages i {
+  font-size: 2.5rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.message {
+  max-width: 70%;
+  margin-bottom: 1rem;
+  animation: messageSlideIn 0.3s ease-out;
+}
+
+.message.sent {
+  align-self: flex-end;
+  background: var(--primary-color);
+  color: white;
+  border-radius: 18px 18px 4px 18px;
+}
+
+.message.received {
+  align-self: flex-start;
+  background: var(--card-bg);
+  color: var(--text-color);
+  border-radius: 18px 18px 18px 4px;
+  border: 1px solid var(--border);
+}
+
+.message-content {
+  padding: 0.75rem 1rem;
+  word-wrap: break-word;
+}
+
+.message-time {
+  font-size: 0.7rem;
+  opacity: 0.7;
+  margin-top: 0.25rem;
+  padding: 0 1rem 0.5rem 1rem;
+}
+
+.message-composer {
+  padding: 1.5rem;
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
+}
+
+.message-input-container {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+#messageContent {
+  flex: 1;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--bg-color);
+  color: var(--text-color);
+  resize: none;
+  font-family: inherit;
+  font-size: 0.9rem;
+  min-height: 40px;
+  max-height: 100px;
+  outline: none;
+  transition: border-color 0.3s;
+}
+
+#messageContent:focus {
+  border-color: var(--primary-color);
+}
+
+.send-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+}
+
+.send-button:hover {
+  background: #0056b3;
+  transform: scale(1.1);
+}
+
+.send-button:active {
+  transform: scale(0.95);
+}
+
+.no-users {
+  text-align: center;
+  color: var(--secondary-color);
+  padding: 2rem;
+  font-style: italic;
+}
+
+@keyframes messageSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .messages-layout {
+    grid-template-columns: 1fr;
+    height: calc(100vh - 180px);
+  }
+
+  .messages-sidebar {
+    display: none;
+  }
+
+  .messages-header {
+    padding: 1rem;
+  }
+
+  .messages-content {
+    padding: 1rem;
+  }
+
+  .message-composer {
+    padding: 1rem;
+  }
+
+  .message.sent,
+  .message.received {
+    max-width: 85%;
+  }
+}
+</style>
+{% endblock %}

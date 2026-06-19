@@ -1,0 +1,264 @@
+{% extends 'base.html' %}
+
+{% block title %}KulturLink — Activités{% endblock %}
+
+{% block content %}
+<div class="section">
+  <div class="section-header">
+    <h2 class="section-title">Nos Activités en Vidéo</h2>
+    {% if user.is_authenticated and user.role == 'bureau' %}
+    <a href="{% url 'leader_dashboard' %}" class="section-link">+ Ajouter une vidéo</a>
+    {% endif %}
+  </div>
+  
+  <div class="videos-grid">
+    {% for video in videos %}
+    <div class="video-card" onclick="openVideoModal('{{ video.id }}', '{{ video.title|escapejs }}', '{{ video.description|escapejs }}', '{{ video.video_url|escapejs }}')">
+      <div class="video-thumb">
+        <img src="https://img.youtube.com/vi/{% if video.video_url %}{{ video.video_url|slice:'-11:' }}{% endif %}/mqdefault.jpg" alt="{{ video.title }}" class="thumb-image" onerror="this.src='https://via.placeholder.com/320x180?text=Vidéo'">
+        <div class="play-btn"><i class="fas fa-play"></i></div>
+      </div>
+      <div class="video-info">
+        <h3 class="video-title">{{ video.title }}</h3>
+        <p class="video-description">{{ video.description|truncatewords:20 }}</p>
+        <div class="video-meta">
+          <span><i class="fas fa-calendar"></i> {{ video.created_at|date:"d M Y" }}</span>
+          <span><i class="fas fa-user"></i> {{ video.created_by.get_full_name|default:video.created_by.username }}</span>
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div style="text-align: center; color: var(--secondary-color); grid-column: 1/-1; padding: 3rem 1rem;">
+      <p><i class="fas fa-video" style="font-size: 2.5rem; opacity: 0.3; display: block; margin-bottom: 1rem;"></i></p>
+      <p>Aucune vidéo disponible pour le moment</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Modal pour afficher la vidéo en grand -->
+<div id="videoModal" class="modal" style="display: none;">
+  <div class="modal-content">
+    <span class="modal-close" onclick="closeVideoModal()">&times;</span>
+    <div class="video-player" id="videoPlayer"></div>
+    <div class="modal-body">
+      <h2 id="modalVideoTitle"></h2>
+      <p id="modalVideoDescription"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+function extractYouTubeId(url) {
+  if (!url) return null;
+  const regex = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([^&\n?#]+)/;
+  const match = url.match(regex);
+  return match ? match[1] : null;
+}
+
+function openVideoModal(id, title, description, videoUrl) {
+  const youtubeId = extractYouTubeId(videoUrl);
+  
+  const playerDiv = document.getElementById('videoPlayer');
+  playerDiv.innerHTML = youtubeId 
+    ? `<iframe width="100%" height="500" src="https://www.youtube.com/embed/${youtubeId}" frameborder="0" allowfullscreen></iframe>`
+    : `<div style="background: var(--bg-color); width: 100%; height: 500px; display: flex; align-items: center; justify-content: center; color: var(--secondary-color);"><p>Vidéo non disponible</p></div>`;
+  
+  document.getElementById('modalVideoTitle').textContent = title;
+  document.getElementById('modalVideoDescription').textContent = description || 'Aucune description disponible';
+  document.getElementById('videoModal').style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+}
+
+function closeVideoModal() {
+  document.getElementById('videoModal').style.display = 'none';
+  document.getElementById('videoPlayer').innerHTML = '';
+  document.body.style.overflow = 'auto';
+}
+
+// Fermer en cliquant en dehors
+document.addEventListener('click', function(event) {
+  const modal = document.getElementById('videoModal');
+  if (event.target === modal) {
+    closeVideoModal();
+  }
+});
+
+// Fermer avec Échap
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape') {
+    closeVideoModal();
+  }
+});
+</script>
+
+<style>
+.videos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 2rem;
+  margin-top: 2rem;
+}
+
+.video-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.video-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 16px var(--shadow);
+  border-color: var(--primary-color);
+}
+
+.video-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: #000;
+  overflow: hidden;
+}
+
+.thumb-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.play-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 60px;
+  height: 60px;
+  background: var(--primary-color);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 1.5rem;
+  transition: all 0.3s ease;
+  opacity: 0.8;
+}
+
+.video-card:hover .play-btn {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.video-info {
+  padding: 1.5rem;
+}
+
+.video-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-color);
+  margin-bottom: 0.5rem;
+}
+
+.video-description {
+  font-size: 0.9rem;
+  color: var(--secondary-color);
+  line-height: 1.4;
+  margin-bottom: 1rem;
+}
+
+.video-meta {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.8rem;
+  color: var(--secondary-color);
+}
+
+.video-meta span {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.95);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.modal-content {
+  position: relative;
+  max-width: 90%;
+  max-height: 90vh;
+  background: var(--card-bg);
+  border-radius: 12px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  font-size: 2rem;
+  color: white;
+  cursor: pointer;
+  z-index: 1001;
+  background: rgba(0, 0, 0, 0.5);
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: all 0.3s ease;
+}
+
+.modal-close:hover {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.video-player {
+  width: 100%;
+}
+
+.modal-body {
+  padding: 1.5rem;
+}
+
+.modal-body h2 {
+  margin: 0 0 1rem 0;
+  color: var(--text-color);
+}
+
+.modal-body p {
+  margin: 0;
+  color: var(--secondary-color);
+  line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+  .videos-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+  }
+  
+  .modal-content {
+    max-width: 95%;
+  }
+}
+</style>
+{% endblock %}
